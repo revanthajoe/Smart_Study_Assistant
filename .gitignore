@@ -1,0 +1,313 @@
+# Virtual environments
+
+__pycache__/venv/
+
+*.py[cod]rasa_env/
+
+*$py.classTest_Files/rasa_env/
+
+*.venv
+
+# C extensionsenv/
+
+*.soENV/
+
+
+
+# Distribution / packaging# Python cache files
+
+.Python__pycache__/
+
+build/*.py[cod]
+
+develop-eggs/*$py.class
+
+dist/*.so
+
+downloads/
+
+eggs/# Distribution / packaging
+
+.eggs/.Python
+
+lib/build/
+
+lib64/develop-eggs/
+
+parts/dist/
+
+sdist/downloads/
+
+var/eggs/
+
+wheels/.eggs/
+
+share/python-wheels/lib/
+
+*.egg-info/lib64/
+
+.installed.cfgparts/
+
+*.eggsdist/
+
+MANIFESTvar/
+
+wheels/
+
+# PyInstaller*.egg-info/
+
+#  Usually these files are written by a python script from a template.installed.cfg
+
+#  before PyInstaller builds the exe, so as to inject date/other infos into it.*.egg
+
+*.manifestMANIFEST
+
+*.spec
+
+# PyInstaller
+
+# Installer logs*.manifest
+
+pip-log.txt*.spec
+
+pip-delete-this-directory.txt
+
+# Installer logs
+
+# Unit test / coverage reportspip-log.txt
+
+htmlcov/pip-delete-this-directory.txt
+
+.tox/
+
+.nox/# Unit test / coverage reports
+
+.coveragehtmlcov/
+
+.coverage.*.tox/
+
+.cache.coverage
+
+nosetests.xml.coverage.*
+
+coverage.xml.cache
+
+*.covernosetests.xml
+
+*.py,covercoverage.xml
+
+.hypothesis/*.cover
+
+.pytest_cache/.hypothesis/
+
+cover/.pytest_cache/
+
+
+
+# Translations# Jupyter Notebook
+
+*.mo.ipynb_checkpoints
+
+*.pot
+
+# IPython
+
+# Django stuff:profile_default/
+
+*.logipython_config.py
+
+local_settings.py
+
+db.sqlite3# pyenv
+
+db.sqlite3-journal.python-version
+
+
+
+# Flask stuff:# celery beat schedule file
+
+instance/celerybeat-schedule
+
+.webassets-cache
+
+# SageMath parsed files
+
+# Scrapy stuff:*.sage.py
+
+.scrapy
+
+# Environments
+
+# Sphinx documentation.env
+
+docs/_build/.venv
+
+env/
+
+# PyBuildervenv/
+
+.pybuilder/ENV/
+
+target/env.bak/
+
+venv.bak/
+
+# Jupyter Notebook
+
+.ipynb_checkpoints# Spyder project settings
+
+.spyderproject
+
+# IPython.spyproject
+
+profile_default/
+
+ipython_config.py# Rope project settings
+
+.ropeproject
+
+# pyenv
+
+#   For a library or package, you might want to ignore these files since the code is# mkdocs documentation
+
+#   intended to run in multiple environments; otherwise, check them in:/site
+
+# .python-version
+
+# mypy
+
+# pipenv.mypy_cache/
+
+#   According to pypa/pipenv#598, it is recommended to include Pipfile.lock in version control..dmypy.json
+
+#   However, in case of collaboration, if having platform-specific dependencies or dependenciesdmypy.json
+
+#   having no cross-platform support, pipenv may install dependencies that don't work, or not
+
+#   install all needed dependencies.# Large model files
+
+#Pipfile.lock*.bin
+
+*.safetensors
+
+# poetry*.gguf
+
+#   Similar to Pipfile.lock, it is generally recommended to include poetry.lock in version control.*.pt
+
+#   This is especially recommended for binary packages to ensure reproducibility, and is more*.pth
+
+#   commonly ignored for libraries.
+
+#   https://python-poetry.org/docs/basic-usage/#commit-your-poetrylock-file-to-version-control# OS specific files
+
+#poetry.lock.DS_Store
+
+.DS_Store?
+
+# pdm._*
+
+#   Similar to Pipfile.lock, it is generally recommended to include pdm.lock in version control..Spotlight-V100
+
+#pdm.lock.Trashes
+
+#   pdm stores project-wide configurations in .pdm.toml, but it is recommended to not include itehthumbs.db
+
+#   in version control.Thumbs.db
+#   https://pdm.fming.dev/#use-with-ide
+.pdm.toml
+
+# PEP 582; used by e.g. github.com/David-OConnor/pyflow and github.com/pdm-project/pdm
+__pypackages__/
+
+# Celery stuff
+celerybeat-schedule
+celerybeat.pid
+
+# SageMath parsed files
+*.sage.py
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+rasa_env/
+Test_Files
+
+# Spyder project settings
+.spyderproject
+.spyproject
+
+# Rope project settings
+.ropeproject
+
+# mkdocs documentation
+/site
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre type checker
+.pyre/
+
+# pytype static type analyzer
+.pytype/
+
+# Cython debug symbols
+cython_debug/
+
+# PyCharm
+#  JetBrains specific template is maintained in a separate JetBrains.gitignore that can
+#  be added to the global gitignore or merged into this project gitignore.  For a PyCharm
+#  project, it is generally recommended to exclude the project's .idea folder from version control.
+.idea/
+
+# VS Code
+.vscode/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Linux
+*~
+
+# RAG/AI specific
+*.pkl
+*.pickle
+*.joblib
+*.model
+*.bin
+vectorstore/
+embeddings/
+models/
+*.gguf
+*.ggml
+
+# Large files
+*.pdf
+*.docx
+*.xlsx
+*.pptx
+*.zip
+*.tar.gz
+*.rar
+
+# API keys and secrets
+.env.local
+.env.production
+config.json
+secrets.json
+api_keys.txt
+

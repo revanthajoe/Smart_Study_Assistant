@@ -1,0 +1,102 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Python files
+*.py text eol=lf
+*.pyw text eol=lf
+*.pyi text eol=lf
+
+# Jupyter notebooks
+*.ipynb text eol=lf
+
+# Configuration files
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.toml text eol=lf
+*.ini text eol=lf
+*.cfg text eol=lf
+
+# Documentation
+*.md text eol=lf
+*.rst text eol=lf
+*.txt text eol=lf
+
+# Requirements files
+requirements*.txt text eol=lf
+Pipfile text eol=lf
+poetry.lock text eol=lf
+
+# Shell scripts
+*.sh text eol=lf
+*.bash text eol=lf
+*.zsh text eol=lf
+
+# Batch files
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files (explicitly mark as binary to prevent git from trying to process them)
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
+*.zip binary
+*.tar.gz binary
+*.rar binary
+*.7z binary
+*.gz binary
+*.bz2 binary
+
+# Images
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.bmp binary
+*.tiff binary
+*.ico binary
+*.svg text eol=lf
+
+# Audio/Video
+*.mp3 binary
+*.mp4 binary
+*.wav binary
+*.avi binary
+*.mov binary
+
+# Model files
+*.pkl binary
+*.pickle binary
+*.joblib binary
+*.model binary
+*.bin binary
+*.gguf binary
+*.ggml binary
+
+# Font files
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.eot binary
+
+# Archive files
+*.tar binary
+*.tgz binary
+
+# Compiled files
+*.pyc binary
+*.pyo binary
+*.so binary
+*.dll binary
+*.exe binary
+
+# Database files
+*.db binary
+*.sqlite binary
+*.sqlite3 binary
+
+# Export merge=ours for files that should not be merged
+study_notes.txt merge=ours
+*.log merge=ours

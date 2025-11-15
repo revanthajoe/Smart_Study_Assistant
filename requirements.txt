@@ -1,0 +1,17 @@
+langchain
+langchain-community
+sentence-transformers
+faiss-cpu
+pypdf
+transformers
+torch
+accelerate
+pytesseract
+pillow
+pdf2image
+huggingface_hub
+opencv-python
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic
