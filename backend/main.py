@@ -97,7 +97,7 @@ tokenizer = None
 chunks_metadata = []  # List of dicts with chunk info and file_id
 file_status = {}  # file_id -> status
 
-HF_TOKEN = os.getenv("HF_TOKEN", "")  # Set your token here or use env var
+HF_TOKEN = os.getenv("", "")  # Set your token here or use env var
 
 class QueryRequest(BaseModel):
     question: str
