@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Send, Loader2, Sparkles, BookOpen, Brain, Zap } from 'lucide-react';
+import { Send, Loader2, Sparkles, BookOpen, Brain, Zap, Plus, Download } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { apiService } from '@/services/api';
 import { Button } from '@/components/ui/button';
@@ -10,10 +10,21 @@ import { useToast } from '@/hooks/use-toast';
 import { Badge } from '@/components/ui/badge';
 
 export const ChatInterface = () => {
-  const { chatMessages, addMessage, uploadedFiles } = useAppStore();
+  const {
+    chatMessages,
+    addMessage,
+    appendToMessage,
+    updateMessage,
+    uploadedFiles,
+    currentSessionId,
+    setCurrentSessionId,
+    clearChat,
+    exportChat,
+  } = useAppStore();
   const { toast } = useToast();
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [useStreaming, setUseStreaming] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const readyFiles = uploadedFiles.filter(file => file.status === 'ready');
 
@@ -41,28 +52,64 @@ export const ChatInterface = () => {
     setIsLoading(true);
 
     // Add user message
-    addMessage({
-      role: 'user',
-      content: question,
-    });
+    addMessage({ role: 'user', content: question });
 
     try {
-      // Get ready file IDs
       const readyFileIds = uploadedFiles
         .filter(file => file.status === 'ready')
         .map(file => file.id);
 
-      // Query the API
-      const response = await apiService.queryNotes({
+      const queryRequest = {
         question,
         file_ids: readyFileIds,
-      });
+        session_id: currentSessionId || undefined,
+      };
 
-      // Add assistant response
-      addMessage({
-        role: 'assistant',
-        content: response.answer,
-      });
+      if (useStreaming) {
+        // Streaming mode
+        const assistantMsgId = addMessage({
+          role: 'assistant',
+          content: '',
+          isStreaming: true,
+        });
+
+        await apiService.queryNotesStream(
+          queryRequest,
+          (token) => {
+            appendToMessage(assistantMsgId, token);
+          },
+          (sessionId) => {
+            updateMessage(assistantMsgId, { isStreaming: false });
+            if (sessionId) {
+              setCurrentSessionId(sessionId);
+            }
+          },
+          (error) => {
+            updateMessage(assistantMsgId, {
+              content: `Sorry, an error occurred: ${error}`,
+              isStreaming: false,
+            });
+          }
+        );
+      } else {
+        // Standard mode
+        const response = await apiService.queryNotes(queryRequest);
+
+        addMessage({
+          role: 'assistant',
+          content: response.answer,
+          sources: response.sources.map(s => ({
+            file_id: s.file_id,
+            content_snippet: s.content_snippet,
+            relevance_score: s.relevance_score,
+            filename: s.filename,
+          })),
+        });
+
+        if (response.session_id) {
+          setCurrentSessionId(response.session_id);
+        }
+      }
     } catch (error) {
       console.error('Chat error:', error);
       
@@ -84,13 +131,60 @@ export const ChatInterface = () => {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSubmit(e as any);
+      handleSubmit(e);
     }
   };
 
   const handleExampleClick = (query: string) => {
     setInput(query);
   };
+
+  const handleNewChat = () => {
+    clearChat();
+    toast({ title: 'New Chat', description: 'Started a fresh conversation.' });
+  };
+
+  const handleExport = (format: 'md' | 'txt') => {
+    exportChat(format);
+    toast({ title: 'Exported', description: `Chat downloaded as .${format} file.` });
+  };
+
+  // Chat action bar (shared between both views)
+  const ChatActions = () => (
+    <div className="flex items-center space-x-2">
+      {chatMessages.length > 0 && (
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleExport('md')}
+            className="h-8 px-2 text-xs"
+          >
+            <Download className="w-3 h-3 mr-1" />
+            Export
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={handleNewChat}
+            className="h-8 px-2 text-xs"
+          >
+            <Plus className="w-3 h-3 mr-1" />
+            New Chat
+          </Button>
+        </>
+      )}
+      <Button
+        variant={useStreaming ? 'default' : 'outline'}
+        size="sm"
+        onClick={() => setUseStreaming(!useStreaming)}
+        className="h-8 px-2 text-xs"
+      >
+        <Zap className="w-3 h-3 mr-1" />
+        {useStreaming ? 'Stream' : 'Standard'}
+      </Button>
+    </div>
+  );
 
   // Welcome screen for when no files are uploaded
   if (readyFiles.length === 0) {
@@ -107,10 +201,10 @@ export const ChatInterface = () => {
               className="text-center space-y-4"
             >
               <div className="relative">
-                <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-                  className="absolute inset-0 bg-gradient-primary opacity-20 blur-3xl"
+                {/* Restored rotating blur-3xl aura using optimized CSS animations instead of JS framer-motion loops */}
+                <div 
+                  className="absolute inset-0 bg-gradient-primary opacity-20 blur-3xl rounded-full animate-spin pointer-events-none" 
+                  style={{ animationDuration: '20s', willChange: 'transform' }} 
                 />
                 <div className="relative w-24 h-24 bg-gradient-primary rounded-3xl flex items-center justify-center mx-auto shadow-glow">
                   <Sparkles className="w-12 h-12 text-white" />
@@ -149,8 +243,8 @@ export const ChatInterface = () => {
                     className="glass-card p-4 rounded-xl border border-border hover:border-primary/50 transition-all group text-left"
                   >
                     <div className="flex items-start space-x-3">
-                      <div className={`w-10 h-10 bg-${query.color}/10 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform`}>
-                        <query.icon className={`w-5 h-5 text-${query.color}`} />
+                      <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform">
+                        <query.icon className="w-5 h-5 text-primary" />
                       </div>
                       <div className="flex-1">
                         <p className="text-sm font-medium group-hover:text-primary transition-colors">
@@ -172,7 +266,7 @@ export const ChatInterface = () => {
             >
               {[
                 { icon: Brain, label: "Smart AI", desc: "Advanced understanding" },
-                { icon: Zap, label: "Instant", desc: "Get answers fast" },
+                { icon: Zap, label: "Streaming", desc: "Real-time responses" },
                 { icon: BookOpen, label: "Multi-Doc", desc: "Query multiple files" },
               ].map((feature, index) => (
                 <motion.div
@@ -288,33 +382,6 @@ export const ChatInterface = () => {
                   <span>new line</span>
                 </span>
               </motion.div>
-              
-              {isLoading && (
-                <motion.div
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  className="flex items-center space-x-2 text-primary"
-                >
-                  <div className="flex space-x-1">
-                    <motion.div
-                      animate={{ y: [0, -4, 0] }}
-                      transition={{ duration: 0.6, repeat: Infinity, delay: 0 }}
-                      className="w-1.5 h-1.5 bg-primary rounded-full"
-                    />
-                    <motion.div
-                      animate={{ y: [0, -4, 0] }}
-                      transition={{ duration: 0.6, repeat: Infinity, delay: 0.2 }}
-                      className="w-1.5 h-1.5 bg-primary rounded-full"
-                    />
-                    <motion.div
-                      animate={{ y: [0, -4, 0] }}
-                      transition={{ duration: 0.6, repeat: Infinity, delay: 0.4 }}
-                      className="w-1.5 h-1.5 bg-primary rounded-full"
-                    />
-                  </div>
-                  <span className="font-medium">AI is thinking...</span>
-                </motion.div>
-              )}
             </div>
           </div>
         </motion.form>
@@ -342,10 +409,13 @@ export const ChatInterface = () => {
                 {readyFiles.length} document{readyFiles.length !== 1 ? 's' : ''} ready • Ask me anything!
               </p>
             </div>
-            <Badge variant="outline" className="border-primary/30">
-              <div className="w-2 h-2 bg-primary rounded-full mr-2 animate-pulse" />
-              Online
-            </Badge>
+            <div className="flex items-center space-x-2">
+              <ChatActions />
+              <Badge variant="outline" className="border-primary/30">
+                <div className="w-2 h-2 bg-primary rounded-full mr-2 animate-pulse" />
+                Online
+              </Badge>
+            </div>
           </div>
         </motion.div>
 
@@ -405,7 +475,7 @@ export const ChatInterface = () => {
             ))}
           </AnimatePresence>
           
-          {isLoading && (
+          {isLoading && !chatMessages.some(m => m.isStreaming) && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}

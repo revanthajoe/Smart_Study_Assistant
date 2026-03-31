@@ -6,16 +6,13 @@ import { Layout } from "@/components/layout/Layout";
 import { useAppStore } from "@/store/useAppStore";
 import Upload from "./pages/Upload";
 import Chat from "./pages/Chat";
-import ChatDemo from "./pages/ChatDemo";
 
 const queryClient = new QueryClient();
 
 const App = () => {
   const { currentPage } = useAppStore();
-  const isDemoMode = window.location.search.includes('demo=true');
 
   const renderPage = () => {
-    if (isDemoMode) return <ChatDemo />;
     return currentPage === 'upload' ? <Upload /> : <Chat />;
   };
 

@@ -1,11 +1,10 @@
 import { useCallback, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, FileText, CheckCircle, AlertCircle, X } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Upload } from 'lucide-react';
 import { useDropzone } from 'react-dropzone';
 import { useAppStore } from '@/store/useAppStore';
 import { apiService } from '@/services/api';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
 
 const ACCEPTED_FILE_TYPES = {
@@ -14,20 +13,24 @@ const ACCEPTED_FILE_TYPES = {
   'text/markdown': ['.md'],
   'application/msword': ['.doc'],
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['.pptx'],
+  'image/png': ['.png'],
+  'image/jpeg': ['.jpg', '.jpeg'],
 };
 
 export const UploadZone = () => {
-  const { addFile, updateFileStatus, removeFile, setCurrentPage } = useAppStore();
+  const { addFile, updateFileStatus, setCurrentPage } = useAppStore();
   const { toast } = useToast();
   const [isDragActive, setIsDragActive] = useState(false);
 
   const onDrop = useCallback(async (acceptedFiles: File[]) => {
     for (const file of acceptedFiles) {
-      const fileId = crypto.randomUUID();
+      // Use a temporary local ID for immediate UI feedback
+      const tempId = crypto.randomUUID();
       
-      // Add file to store
+      // Add file to store with uploading status
       addFile({
-        id: fileId,
+        id: tempId,
         name: file.name,
         size: file.size,
         type: file.type,
@@ -37,40 +40,51 @@ export const UploadZone = () => {
       });
 
       try {
-        // Simulate upload progress
-        for (let progress = 0; progress <= 100; progress += 10) {
-          await new Promise(resolve => setTimeout(resolve, 100));
-          updateFileStatus(fileId, 'uploading', progress);
-        }
+        // Simulate brief upload progress for UI feedback
+        updateFileStatus(tempId, 'uploading', 30);
 
-        // Upload to backend
+        // Upload to backend - this returns the real file_id
         const response = await apiService.uploadFile(file);
         
+        updateFileStatus(tempId, 'uploading', 80);
+
         if (response.success) {
-          updateFileStatus(fileId, 'processing');
-          
-          // Simulate processing
-          await new Promise(resolve => setTimeout(resolve, 2000));
-          updateFileStatus(fileId, 'ready');
+          // Processing complete on backend, update status
+          updateFileStatus(tempId, 'ready', 100);
           
           toast({
             title: 'File uploaded successfully',
-            description: `${file.name} is ready for questions!`,
+            description: `${file.name} is ready for questions! ${response.message}`,
           });
         }
       } catch (error) {
-        updateFileStatus(fileId, 'error');
+        updateFileStatus(tempId, 'error');
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         toast({
           title: 'Upload failed',
-          description: `Failed to upload ${file.name}. Please try again.`,
+          description: `Failed to upload ${file.name}: ${errorMessage}`,
           variant: 'destructive',
         });
       }
     }
   }, [addFile, updateFileStatus, toast]);
 
+  const onDropRejected = useCallback((fileRejections: any[]) => {
+    for (const rejection of fileRejections) {
+      const fileName = rejection.file.name;
+      const errors = rejection.errors.map((e: any) => e.message).join(', ');
+      
+      toast({
+        title: 'Upload rejected',
+        description: `${fileName}: ${errors}`,
+        variant: 'destructive',
+      });
+    }
+  }, [toast]);
+
   const { getRootProps, getInputProps, isDragAccept, isDragReject } = useDropzone({
     onDrop,
+    onDropRejected,
     accept: ACCEPTED_FILE_TYPES,
     maxSize: 50 * 1024 * 1024, // 50MB
     onDragEnter: () => setIsDragActive(true),
@@ -133,15 +147,14 @@ export const UploadZone = () => {
             
             <div className="text-center space-y-2">
               <motion.h3
-                className="text-xl font-semibold"
-                animate={{
-                  color: isDragActive ? "hsl(var(--primary))" : "hsl(var(--foreground))"
-                }}
+                className={`text-xl font-semibold transition-colors duration-200 ${
+                  isDragActive ? 'text-primary' : 'text-foreground'
+                }`}
               >
                 {isDragActive ? 'Drop files here' : 'Upload your study notes'}
               </motion.h3>
               <p className="text-muted-foreground">
-                Drag & drop PDF, TXT, DOC, or MD files here, or click to browse
+                Drag & drop PDF, TXT, DOC, DOCX, PPTX, MD, or image files here, or click to browse
               </p>
               <motion.p 
                 className="text-sm text-muted-foreground"

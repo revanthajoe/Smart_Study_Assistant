@@ -4,9 +4,12 @@ import { useAppStore } from '@/store/useAppStore';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 
+import { apiService } from '@/services/api';
+import { useToast } from '@/hooks/use-toast';
 
 export const FileList = () => {
   const { uploadedFiles, removeFile, setCurrentPage } = useAppStore();
+  const { toast } = useToast();
 
   if (uploadedFiles.length === 0) {
     return null;
@@ -38,6 +41,22 @@ export const FileList = () => {
         return 'Error';
       default:
         return 'Unknown';
+    }
+  };
+
+  const handleDelete = async (fileId: string) => {
+    try {
+      // Optimistically remove from UI to avoid lag
+      removeFile(fileId);
+      await apiService.deleteFile(fileId);
+      toast({ title: 'Deleted', description: 'File removed successfully.' });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      toast({
+        title: 'Delete Failed',
+        description: `Could not delete file: ${errorMessage}`,
+        variant: 'destructive',
+      });
     }
   };
 
@@ -151,7 +170,7 @@ export const FileList = () => {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => removeFile(file.id)}
+                    onClick={() => handleDelete(file.id)}
                     className="text-muted-foreground hover:text-destructive"
                   >
                     <X className="w-4 h-4" />

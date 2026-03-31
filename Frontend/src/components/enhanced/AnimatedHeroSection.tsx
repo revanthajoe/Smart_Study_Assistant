@@ -1,5 +1,5 @@
 import { motion, useAnimation, useInView } from 'framer-motion';
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useMemo } from 'react';
 
 interface AnimatedHeroSectionProps {
   title: string;
@@ -68,6 +68,17 @@ export const AnimatedHeroSection = ({ title, subtitle, onGetStarted }: AnimatedH
     },
   };
 
+  const particles = useMemo(() => {
+    if (typeof window === 'undefined') return [];
+    return [...Array(20)].map(() => ({
+      initialX: Math.random() * window.innerWidth,
+      initialY: Math.random() * window.innerHeight,
+      animateX: Math.random() * window.innerWidth,
+      animateY: Math.random() * window.innerHeight,
+      duration: Math.random() * 20 + 10,
+    }));
+  }, []);
+
   return (
     <motion.section
       ref={ref}
@@ -76,22 +87,23 @@ export const AnimatedHeroSection = ({ title, subtitle, onGetStarted }: AnimatedH
       initial="hidden"
       animate={controls}
     >
-      {/* Animated background particles */}
+      {/* Animated background particles (optimized with useMemo) */}
       <div className="absolute inset-0">
-        {[...Array(20)].map((_, i) => (
+        {particles.map((particle, i) => (
           <motion.div
             key={i}
             className="absolute w-2 h-2 bg-primary/20 rounded-full"
+            style={{ willChange: 'transform' }}
             initial={{
-              x: Math.random() * window.innerWidth,
-              y: Math.random() * window.innerHeight,
+              x: particle.initialX,
+              y: particle.initialY,
             }}
             animate={{
-              x: Math.random() * window.innerWidth,
-              y: Math.random() * window.innerHeight,
+              x: particle.animateX,
+              y: particle.animateY,
             }}
             transition={{
-              duration: Math.random() * 20 + 10,
+              duration: particle.duration,
               repeat: Infinity,
               repeatType: "reverse",
             }}
@@ -138,9 +150,10 @@ export const AnimatedHeroSection = ({ title, subtitle, onGetStarted }: AnimatedH
             </motion.button>
           </motion.div>
 
-          {/* Floating elements */}
+          {/* Restored floating elements with transform optimizations */}
           <motion.div
-            className="absolute top-20 left-20 w-20 h-20 bg-gradient-accent rounded-full opacity-20"
+            className="absolute top-20 left-20 w-20 h-20 bg-gradient-accent rounded-full opacity-20 pointer-events-none"
+            style={{ willChange: 'transform' }}
             animate={{
               y: [0, -20, 0],
               rotate: [0, 180, 360],
@@ -153,7 +166,8 @@ export const AnimatedHeroSection = ({ title, subtitle, onGetStarted }: AnimatedH
           />
           
           <motion.div
-            className="absolute bottom-20 right-20 w-16 h-16 bg-gradient-secondary rounded-lg opacity-20"
+            className="absolute bottom-20 right-20 w-16 h-16 bg-gradient-secondary rounded-lg opacity-20 pointer-events-none"
+            style={{ willChange: 'transform' }}
             animate={{
               y: [0, 20, 0],
               rotate: [0, -180, -360],

@@ -5,8 +5,14 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
-  timestamp: Date | string; // Allow both Date and string for localStorage compatibility
+  timestamp: Date | string;
   isStreaming?: boolean;
+  sources?: {
+    file_id: string;
+    content_snippet: string;
+    relevance_score: number;
+    filename?: string;
+  }[];
 }
 
 export interface UploadedFile {
@@ -14,9 +20,16 @@ export interface UploadedFile {
   name: string;
   size: number;
   type: string;
-  uploadedAt: Date | string; // Allow both Date and string for localStorage compatibility
+  uploadedAt: Date | string;
   status: 'uploading' | 'processing' | 'ready' | 'error';
   progress?: number;
+}
+
+export interface ChatSessionSummary {
+  sessionId: string;
+  title: string;
+  createdAt: string;
+  messageCount: number;
 }
 
 interface AppState {
@@ -32,9 +45,18 @@ interface AppState {
 
   // Chat
   chatMessages: ChatMessage[];
-  addMessage: (message: Omit<ChatMessage, 'id' | 'timestamp'>) => void;
+  addMessage: (message: Omit<ChatMessage, 'id' | 'timestamp'>) => string;
   updateMessage: (id: string, updates: Partial<ChatMessage>) => void;
+  appendToMessage: (id: string, token: string) => void;
   clearChat: () => void;
+
+  // Chat Sessions
+  currentSessionId: string | null;
+  setCurrentSessionId: (id: string | null) => void;
+  chatSessions: ChatSessionSummary[];
+  setChatSessions: (sessions: ChatSessionSummary[]) => void;
+  addChatSession: (session: ChatSessionSummary) => void;
+  removeChatSession: (sessionId: string) => void;
 
   // UI State
   isUploading: boolean;
@@ -46,6 +68,11 @@ interface AppState {
   // Sidebar
   isSidebarOpen: boolean;
   setIsSidebarOpen: (open: boolean) => void;
+  sidebarTab: 'documents' | 'history';
+  setSidebarTab: (tab: 'documents' | 'history') => void;
+
+  // Export
+  exportChat: (format: 'md' | 'txt') => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -75,14 +102,16 @@ export const useAppStore = create<AppState>()(
       // Chat
       chatMessages: [],
       addMessage: (message) => {
+        const id = crypto.randomUUID();
         const newMessage: ChatMessage = {
           ...message,
-          id: crypto.randomUUID(),
+          id,
           timestamp: new Date(),
         };
         set((state) => ({
           chatMessages: [...state.chatMessages, newMessage],
         }));
+        return id;
       },
       updateMessage: (id, updates) =>
         set((state) => ({
@@ -90,7 +119,27 @@ export const useAppStore = create<AppState>()(
             msg.id === id ? { ...msg, ...updates } : msg
           ),
         })),
-      clearChat: () => set({ chatMessages: [] }),
+      appendToMessage: (id, token) =>
+        set((state) => ({
+          chatMessages: state.chatMessages.map((msg) =>
+            msg.id === id ? { ...msg, content: msg.content + token } : msg
+          ),
+        })),
+      clearChat: () => set({ chatMessages: [], currentSessionId: null }),
+
+      // Chat Sessions
+      currentSessionId: null,
+      setCurrentSessionId: (id) => set({ currentSessionId: id }),
+      chatSessions: [],
+      setChatSessions: (sessions) => set({ chatSessions: sessions }),
+      addChatSession: (session) =>
+        set((state) => ({
+          chatSessions: [session, ...state.chatSessions],
+        })),
+      removeChatSession: (sessionId) =>
+        set((state) => ({
+          chatSessions: state.chatSessions.filter((s) => s.sessionId !== sessionId),
+        })),
 
       // UI State
       isUploading: false,
@@ -102,6 +151,41 @@ export const useAppStore = create<AppState>()(
       // Sidebar
       isSidebarOpen: false,
       setIsSidebarOpen: (open) => set({ isSidebarOpen: open }),
+      sidebarTab: 'documents',
+      setSidebarTab: (tab) => set({ sidebarTab: tab }),
+
+      // Export
+      exportChat: (format) => {
+        const { chatMessages } = get();
+        if (chatMessages.length === 0) return;
+
+        let content = '';
+        const timestamp = new Date().toLocaleString();
+
+        if (format === 'md') {
+          content = `# IntelliLearn Chat Export\n\n_Exported on ${timestamp}_\n\n---\n\n`;
+          chatMessages.forEach((msg) => {
+            const role = msg.role === 'user' ? '**You**' : '**AI Assistant**';
+            content += `### ${role}\n\n${msg.content}\n\n---\n\n`;
+          });
+        } else {
+          content = `IntelliLearn Chat Export\nExported on ${timestamp}\n${'='.repeat(50)}\n\n`;
+          chatMessages.forEach((msg) => {
+            const role = msg.role === 'user' ? 'You' : 'AI Assistant';
+            content += `[${role}]\n${msg.content}\n\n${'-'.repeat(40)}\n\n`;
+          });
+        }
+
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `intellilearn-chat-${Date.now()}.${format}`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      },
     }),
     {
       name: 'study-notes-store',
@@ -109,6 +193,8 @@ export const useAppStore = create<AppState>()(
         theme: state.theme,
         uploadedFiles: state.uploadedFiles,
         chatMessages: state.chatMessages,
+        currentSessionId: state.currentSessionId,
+        chatSessions: state.chatSessions,
       }),
     }
   )
