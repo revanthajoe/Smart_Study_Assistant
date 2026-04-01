@@ -22,6 +22,7 @@ faiss-cpu==1.8.0.post1
 transformers==4.45.2
 torch==2.4.1
 accelerate==0.34.2
+bitsandbytes==0.43.1
 
 # ===========================
 # Document Processing

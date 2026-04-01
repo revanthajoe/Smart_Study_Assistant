@@ -87,8 +87,7 @@ class RAGEngine:
             model = AutoModelForCausalLM.from_pretrained(
                 self.model_name,
                 device_map=device,
-                dtype=torch.float32,
-                low_cpu_mem_usage=True,
+                low_cpu_mem_usage=True
             )
         except Exception as e:
             logger.error(f"Error loading primary model: {e}")

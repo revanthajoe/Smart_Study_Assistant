@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
     FALLBACK_LLM_MODEL: str = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
     DEVICE: str = "cpu"
+    LOAD_IN_4BIT: bool = False
 
     # Server Configuration
     CORS_ORIGINS: List[str] = [

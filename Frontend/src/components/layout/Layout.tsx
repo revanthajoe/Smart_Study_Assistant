@@ -51,7 +51,7 @@ export const Layout = ({ children }: LayoutProps) => {
                 <div className="w-8 h-8 bg-gradient-primary rounded-lg flex items-center justify-center shadow-glow">
                   <span className="text-white font-bold text-lg">S</span>
                 </div>
-                <h1 className="text-xl font-semibold">IntelliLearn - Your StudyMate</h1>
+                <h1 className="text-xl font-semibold">AI Study Buddy</h1>
               </motion.div>
             </div>
             
