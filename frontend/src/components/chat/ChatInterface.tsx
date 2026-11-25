@@ -78,8 +78,16 @@ export const ChatInterface = () => {
           (token) => {
             appendToMessage(assistantMsgId, token);
           },
-          (sessionId) => {
-            updateMessage(assistantMsgId, { isStreaming: false });
+          (sessionId, sources) => {
+            updateMessage(assistantMsgId, {
+              isStreaming: false,
+              sources: sources?.map(s => ({
+                file_id: s.file_id,
+                content_snippet: s.content_snippet,
+                relevance_score: s.relevance_score,
+                filename: s.filename || s.file_name,
+              })),
+            });
             if (sessionId) {
               setCurrentSessionId(sessionId);
             }
@@ -327,7 +335,7 @@ export const ChatInterface = () => {
                   placeholder="Ask me anything... (Upload documents for document-specific queries)"
                   className="resize-none min-h-[80px] max-h-[160px] bg-background/50 backdrop-blur-sm border-border focus:border-primary transition-all rounded-2xl pr-20 shadow-sm hover:shadow-md"
                   disabled={isLoading}
-                  maxLength={2000}
+                  maxLength={1000}
                 />
                 <div className="absolute bottom-3 right-3 flex items-center space-x-2">
                   {input.length > 0 && (
@@ -516,7 +524,7 @@ export const ChatInterface = () => {
                 placeholder="Type your message here... (Shift+Enter for new line)"
                 className="resize-none min-h-[80px] max-h-[160px] bg-background/50 backdrop-blur-sm border-border focus:border-primary transition-all rounded-2xl pr-20 shadow-sm hover:shadow-md"
                 disabled={isLoading}
-                maxLength={2000}
+                maxLength={1000}
               />
               <div className="absolute bottom-3 right-3 flex items-center space-x-2">
                 {input.length > 0 && (

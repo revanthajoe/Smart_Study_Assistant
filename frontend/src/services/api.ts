@@ -26,10 +26,14 @@ export interface QueryRequest {
 
 export interface SourceInfo {
   file_id: string;
-  page_number?: number;
-  content_snippet: string;
-  relevance_score: number;
   filename?: string;
+  file_name?: string;
+  page_number?: number;
+  page?: number;
+  section?: string;
+  content_snippet: string;
+  snippet?: string;
+  relevance_score: number;
 }
 
 export interface QueryResponse {
@@ -81,6 +85,7 @@ export interface StreamToken {
   token: string;
   done: boolean;
   session_id?: string;
+  sources?: SourceInfo[];
   error?: boolean;
 }
 
@@ -284,7 +289,7 @@ export class ApiService {
   async queryNotesStream(
     request: QueryRequest,
     onToken: (token: string) => void,
-    onDone: (sessionId?: string) => void,
+    onDone: (sessionId?: string, sources?: SourceInfo[]) => void,
     onError: (error: string) => void
   ): Promise<void> {
     const requestId = this.generateRequestId();
@@ -352,7 +357,7 @@ export class ApiService {
                 return;
               }
               if (data.done) {
-                onDone(data.session_id);
+                onDone(data.session_id, data.sources);
                 return;
               }
               onToken(data.token);

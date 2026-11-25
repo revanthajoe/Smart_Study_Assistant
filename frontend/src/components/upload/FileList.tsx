@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { FileText, CheckCircle, AlertCircle, X, Loader2 } from 'lucide-react';
-import { useAppStore } from '@/store/useAppStore';
+import { useAppStore, UploadedFile } from '@/store/useAppStore';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 
@@ -8,7 +8,7 @@ import { apiService } from '@/services/api';
 import { useToast } from '@/hooks/use-toast';
 
 export const FileList = () => {
-  const { uploadedFiles, removeFile, setCurrentPage } = useAppStore();
+  const { uploadedFiles, removeFile, addFile, setCurrentPage } = useAppStore();
   const { toast } = useToast();
 
   if (uploadedFiles.length === 0) {
@@ -45,12 +45,18 @@ export const FileList = () => {
   };
 
   const handleDelete = async (fileId: string) => {
+    // Find the file snapshot BEFORE removing so we can restore on failure
+    const fileSnapshot = uploadedFiles.find(f => f.id === fileId);
     try {
-      // Optimistically remove from UI to avoid lag
+      // Remove from UI optimistically
       removeFile(fileId);
       await apiService.deleteFile(fileId);
       toast({ title: 'Deleted', description: 'File removed successfully.' });
     } catch (error) {
+      // Restore the file on failure
+      if (fileSnapshot) {
+        addFile(fileSnapshot);
+      }
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       toast({
         title: 'Delete Failed',

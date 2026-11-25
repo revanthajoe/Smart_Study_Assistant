@@ -40,8 +40,9 @@ interface AppState {
   // Files
   uploadedFiles: UploadedFile[];
   addFile: (file: UploadedFile) => void;
-  updateFileStatus: (id: string, status: UploadedFile['status'], progress?: number) => void;
+  updateFileStatus: (id: string, status: UploadedFile['status'], progress?: number, newId?: string) => void;
   removeFile: (id: string) => void;
+  syncFilesFromBackend: (backendFiles: Array<{ file_id: string; filename: string; status: string; chunk_count: number }>) => void;
 
   // Chat
   chatMessages: ChatMessage[];
@@ -88,16 +89,54 @@ export const useAppStore = create<AppState>()(
         set((state) => ({ 
           uploadedFiles: [...state.uploadedFiles, file] 
         })),
-      updateFileStatus: (id, status, progress) =>
+      updateFileStatus: (id, status, progress, newId) =>
         set((state) => ({
           uploadedFiles: state.uploadedFiles.map((file) =>
-            file.id === id ? { ...file, status, progress } : file
+            file.id === id
+              ? { ...file, id: newId || file.id, status, progress }
+              : file
           ),
         })),
       removeFile: (id) =>
         set((state) => ({
           uploadedFiles: state.uploadedFiles.filter((file) => file.id !== id),
         })),
+      syncFilesFromBackend: (backendFiles) =>
+        set((state) => {
+          const backendMap = new Map(backendFiles.map((f) => [f.file_id, f]));
+          const existingMap = new Map(state.uploadedFiles.map((f) => [f.id, f]));
+
+          const synced: UploadedFile[] = [];
+
+          // Keep in-flight uploads/errors and backend-confirmed files
+          for (const bf of backendFiles) {
+            const existing = existingMap.get(bf.file_id);
+            const mappedStatus: UploadedFile['status'] =
+              bf.status === 'completed'
+                ? 'ready'
+                : bf.status === 'failed'
+                  ? 'error'
+                  : 'processing';
+            synced.push({
+              id: bf.file_id,
+              name: bf.filename,
+              size: existing?.size ?? 0,
+              type: existing?.type ?? 'application/octet-stream',
+              status: mappedStatus,
+              progress: mappedStatus === 'ready' ? 100 : undefined,
+              uploadedAt: existing?.uploadedAt ?? new Date(),
+            });
+          }
+
+          // Preserve actively uploading files not yet on backend
+          for (const f of state.uploadedFiles) {
+            if (f.status === 'uploading' && !backendMap.has(f.id)) {
+              synced.push(f);
+            }
+          }
+
+          return { uploadedFiles: synced };
+        }),
 
       // Chat
       chatMessages: [],

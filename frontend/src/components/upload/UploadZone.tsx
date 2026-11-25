@@ -49,8 +49,8 @@ export const UploadZone = () => {
         updateFileStatus(tempId, 'uploading', 80);
 
         if (response.success) {
-          // Processing complete on backend, update status
-          updateFileStatus(tempId, 'ready', 100);
+          // Processing complete on backend, replace tempId with real backend file_id
+          updateFileStatus(tempId, 'ready', 100, response.file_id);
           
           toast({
             title: 'File uploaded successfully',
