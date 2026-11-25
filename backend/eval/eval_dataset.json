@@ -1,0 +1,166 @@
+{
+  "dataset_name": "Smart_Study_Assistant_RAG_Benchmark_v1",
+  "version": "1.0.0",
+  "documents": [
+    {
+      "doc_id": "doc_resume_01",
+      "filename": "Elena_Rostova_Profile.txt",
+      "category": "structured_resume",
+      "content": "ELENA ROSTOVA\nPrincipal Systems Engineer\nelena.rostova@example.org | Seattle, WA\n\nSUMMARY\nSystems architect with 9 years of experience designing fault-tolerant storage engines, telemetry pipelines, and real-time analytics platforms.\n\nEXPERIENCE\nHorizon Logistics - Supply Chain Platform (2022 - Present)\nRole: Senior Systems Engineer\nThe warehouse supervisor scans pallet barcodes from a rugged handheld scanner connected to an edge sync daemon.\nEngineered an offline-first SQLite synchronization service in Go for regional distribution hubs.\nReduced cold-chain alert latency from 12 seconds to 400 milliseconds using MQTT brokers.\n\nApex Retail - Point of Sale Division (2019 - 2022)\nRole: Backend Software Engineer\nBuilt high-availability inventory reservation APIs in Java and Spring Boot.\nMigrated legacy batch settlement jobs to Apache Kafka event streams.\n\nPROJECTS\nSentinelDB - Embedded Time-Series Engine\nDesigned a log-structured merge-tree storage engine in Rust with Gorilla delta-of-delta timestamp compression.\n\nPulseMonitor - Distributed Tracing Agent\nCreated a low-overhead eBPF network profiler in C and Python that captures TCP retransmissions without kernel module compilation.\n\nFlowCast - Real-Time Demand Forecaster\nDeveloped a streaming feature store using Apache Flink and Redis to feed gradient-boosted forecasting models.\n\nVaultEdge - Hardware-Backed Secret Broker\nImplemented an enclave-based secret rotation daemon utilizing TPM 2.0 attestation and mutual TLS.\n\nCERTIFICATIONS\n- Linux Foundation Certified Kubernetes Security Specialist (CKS)\n- AWS Certified Advanced Networking - Specialty\n\nEDUCATION\nM.S. in Computer Science, University of Washington (2017)"
+    },
+    {
+      "doc_id": "doc_study_guide_02",
+      "filename": "Systems_and_AI_Study_Guide.txt",
+      "category": "dense_technical_guide",
+      "content": "--- Page 1 ---\n# 1. Distributed Consensus Protocols\nDistributed systems rely on consensus algorithms to maintain a consistent replicated log across unreliable networks and node failures. The two foundational crash-fault-tolerant algorithms are Paxos and Raft, while Byzantine Fault Tolerant (BFT) protocols handle arbitrary or malicious node behavior.\n\n## Raft Consensus\nRaft decomposes consensus into three sub-problems: leader election, log replication, and safety. Every node exists in one of three states: Leader, Follower, or Candidate. Time is divided into logical terms numbered with monotonically increasing integers. If a follower receives no AppendEntries heartbeat within its randomized election timeout (typically 150ms to 300ms), it increments its term, transitions to Candidate, votes for itself, and broadcasts RequestVote RPCs. A candidate becomes Leader upon receiving votes from a strict majority (quorum of N/2 + 1) of nodes. Only the Leader handles client write requests by appending entries to its local log and replicating them via AppendEntries RPCs. Once a majority of followers acknowledge an entry, the Leader commits it and advances the commitIndex.\n\n## Paxos and Multi-Paxos\nSingle-decree Paxos agrees on a single value through two phases: Prepare (Phase 1) and Accept (Phase 2). A Proposer sends a Prepare(n) message with a unique proposal number n. Acceptors promise not to accept proposals numbered less than n and return any highest-numbered proposal they have already accepted. In Phase 2, the Proposer sends Accept(n, v) where v is either the value of the highest-numbered proposal returned or its own value if none was returned. Multi-Paxos optimizes this by electing a stable leader to skip Phase 1 across a sequence of log slots, reducing normal-case round trips from two RTTs to one RTT.\n\n## Byzantine Fault Tolerance (PBFT)\nPractical Byzantine Fault Tolerance (PBFT) tolerates up to f malicious or arbitrary-fault nodes out of a total of 3f + 1 nodes. Unlike Raft or Paxos, which assume fail-stop nodes and require 2f + 1 nodes to tolerate f crash faults, PBFT requires three communication phases: Pre-Prepare, Prepare, and Commit, incurring O(N^2) message complexity per consensus round.\n\n--- Page 2 ---\n# 2. Database Storage Engines and Indexing\nModern database management systems primarily choose between two dominant on-disk indexing architectures: B+ Trees (update-in-place) and Log-Structured Merge-Trees or LSM-Trees (append-only).\n\n## B+ Trees\nA B+ Tree is a self-balancing search tree optimized for block-oriented storage such as NVMe SSDs and HDDs. All actual data records or row pointers reside exclusively in the leaf nodes, while internal nodes store only routing keys and child page pointers. Leaf nodes are linked together in a doubly linked list, enabling efficient range scans without traversing back up the tree. Because B+ Trees have a high branching factor (often 100 to 500 keys per 4KB or 16KB page), tree height rarely exceeds 3 or 4 levels even for billions of rows. Writes perform in-place page modifications protected by a Write-Ahead Log (WAL) for crash recovery, though random writes can cause page splits and write amplification.\n\n## LSM-Trees (Log-Structured Merge-Trees)\nLSM-Trees are designed for write-heavy workloads by converting random writes into sequential I/O. Incoming writes are first appended to an on-disk Write-Ahead Log (WAL) and simultaneously inserted into an in-memory sorted structure called a MemTable (commonly backed by a SkipList or Red-Black Tree). When the MemTable reaches a size threshold (e.g., 64 MB), it becomes immutable and is flushed sequentially to disk as a Sorted String Table (SSTable). Because updates and deletes simply append newer timestamped entries or tombstone markers, read queries may need to check the MemTable and multiple SSTables across levels. To avoid expensive disk lookups for non-existent keys, LSM-Trees attach a probabilistic Bloom Filter to each SSTable. Background compaction merges SSTables across levels (using Size-Tiered or Leveled compaction) to reclaim space from overwritten keys and tombstones.\n\n--- Page 3 ---\n# 3. Modern Transformer Inference Optimizations\nLarge Language Models based on the Decoder-only Transformer architecture face severe memory-bandwidth bottlenecks during autoregressive token generation.\n\n## Self-Attention and Quadratic Complexity\nStandard scaled dot-product attention computes Attention(Q, K, V) = softmax((Q * K^T) / sqrt(d_k)) * V. For a sequence of length L, materializing the L x L attention score matrix requires O(L^2) time and O(L^2) HBM (High Bandwidth Memory) space. On modern GPUs, reading and writing this large intermediate matrix between fast on-chip SRAM and slower HBM dominates runtime rather than raw floating-point arithmetic.\n\n## FlashAttention\nFlashAttention eliminates the need to materialize the full L x L attention matrix in HBM. It uses tiling to split Q, K, and V into small blocks that fit inside GPU on-chip SRAM, computing exact softmax via an online rescaling trick (tracking running max and sum-of-exponentials). By fusing the matrix multiplication, masking, softmax, and dropout into a single CUDA kernel, FlashAttention reduces HBM memory accesses from O(L^2) to O(L) and achieves 2x to 4x wall-clock speedups without any approximation error.\n\n## KV-Cache and Rotary Position Embeddings (RoPE)\nDuring autoregressive decoding, generating token t requires the Key and Value projections of all preceding tokens 1..t-1. Without caching, recomputing K and V for the entire prefix at every step would incur O(L^2) work per token. A KV-Cache stores previously computed K and V tensors in GPU VRAM so each decoding step only computes Q_t, K_t, V_t for the single new token and concatenates them to the cache. However, the KV-Cache grows linearly with batch size, sequence length, and layer count, often consuming tens of gigabytes. Techniques like Grouped-Query Attention (GQA) share K and V heads across multiple Query heads to shrink KV-Cache footprint by 4x to 8x. Meanwhile, Rotary Position Embeddings (RoPE) encode relative token positions by multiplying Query and Key vectors with 2D rotation matrices in complex space, allowing models to extrapolate cleanly to longer context windows.\n\n--- Page 4 ---\n# 4. Microservices Resilience Patterns\nDistributed microservice architectures must isolate partial failures so that a single degraded downstream dependency does not trigger cascading outages across the entire platform.\n\n## Circuit Breaker Pattern\nInspired by electrical circuit breakers, this pattern wraps remote network calls in a state machine with three states: Closed, Open, and Half-Open. In the Closed state, requests flow normally while failure counts or error rates are monitored over a sliding window. When failures exceed a configured threshold (e.g., 50% failure rate over 20 requests), the breaker trips to the Open state, immediately failing fast without making network calls and giving the downstream service time to recover. After a cooldown timeout expires, the breaker transitions to Half-Open, allowing a small number of probe requests through. If probes succeed, the circuit resets to Closed; otherwise it returns to Open.\n\n## Saga Pattern for Distributed Transactions\nBecause traditional Two-Phase Commit (2PC) holds distributed locks across services and hurts availability, microservices use the Saga pattern to maintain eventual consistency. A Saga decomposes a business workflow into a sequence of local transactions, each paired with an idempotent compensating transaction that semantically undoes its effect if a subsequent step fails. Sagas can be coordinated via Choreography (services emit and react to domain events asynchronously) or Orchestration (a central Saga orchestrator invokes participant services and triggers compensations on failure).\n\n## Bulkhead and Backpressure\nThe Bulkhead pattern partitions resources such as thread pools, connection pools, or semaphores per downstream dependency so that one slow service cannot exhaust all threads for unrelated endpoints. Backpressure propagates load signals upstream—using bounded queues, HTTP 429 Too Many Requests responses, or reactive stream demand tokens—forcing producers to slow down rather than allowing unbounded memory growth and OOM crashes.\n\n--- Page 5 ---\n# 5. Container Orchestration and Linux Kernel Primitives\nContainer platforms like Kubernetes rely on foundational Linux kernel isolation features alongside cluster-wide scheduling control loops.\n\n## Linux Namespaces and Control Groups (cgroups)\nContainers are not lightweight virtual machines; they are isolated Linux processes sharing the host kernel. Namespaces provide resource visibility isolation: PID namespaces isolate process trees, NET namespaces provide independent network stacks and routing tables, MNT namespaces isolate filesystem mount points, and UTS namespaces isolate hostnames. Control Groups (cgroups v2) enforce resource quotas and accounting for CPU shares, memory limits (triggering the OOM killer if exceeded), and block I/O bandwidth.\n\n## Kubernetes Pod Scheduling\nWhen a Pod is submitted to the Kubernetes API server, the kube-scheduler assigns it to an optimal worker node in two phases: Filtering and Scoring. During Filtering (predicates), the scheduler eliminates nodes that fail hard constraints such as insufficient CPU/memory requests, nodeSelector mismatches, or un-tolerated Taints. During Scoring (priorities), the scheduler ranks the remaining feasible nodes using weighted heuristics such as LeastRequestedPriority, BalancedResourceAllocation, and PodTopologySpreadConstraints to ensure high availability across failure domains. Once a node is selected, kube-scheduler writes a Binding object to the API server, and the node's kubelet pulls the container images and starts the containers via the Container Runtime Interface (CRI).\n\n--- Page 6 ---\n# 6. Distributed Caching and Consistent Hashing\nHigh-throughput web services rely on distributed in-memory caches such as Redis and Memcached to offload read traffic from persistent databases and keep p99 latency low.\n\n## Consistent Hashing with Virtual Nodes\nIn a naive modulo hashing scheme (`hash(key) % N`), adding or removing a single cache server remaps nearly all keys, causing a massive cache stampede against the origin database. Consistent hashing maps both server identifiers and object keys onto a fixed 32-bit or 64-bit hash ring (0 to 2^32 - 1). Each key is assigned to the first server encountered when walking clockwise around the ring. When a node is added or removed, only O(K / N) keys on average need to be migrated, where K is the total number of keys and N is the number of nodes. To prevent uneven data distribution (hotspots) when N is small, physical servers are assigned hundreds of Virtual Nodes (vnodes) scattered across the ring.\n\n## Cache Eviction and Write Policies\nWhen cache memory reaches capacity, eviction policies such as Least Recently Used (LRU), Least Frequently Used (LFU), or TinyLFU decide which entries to discard. Write-through caching updates the cache and database synchronously on every write, guaranteeing strong cache consistency at the cost of higher write latency. Write-back (write-behind) caching acknowledges writes immediately after updating the cache and flushes dirty pages asynchronously in batches, improving write throughput while risking data loss on sudden node crashes. Cache-aside (lazy loading) places responsibility on the application: on a cache miss, the application reads from the database, populates the cache with a TTL, and returns the result.\n\n--- Page 7 ---\n# 7. Stream Processing and Event Sourcing\nModern data-intensive applications process continuous unbounded event streams rather than waiting for nightly batch ETL jobs.\n\n## Event Time vs. Processing Time and Watermarks\nStream processors such as Apache Flink distinguish between Event Time (when an event actually occurred at the source device) and Processing Time (when the event arrives at the stream operator). Due to network partitions and mobile offline buffering, events often arrive out of order. A Watermark is a monotonically increasing timestamp W(t) flowing through the stream that asserts no more events with event time earlier than W(t) are expected. When a window's watermark passes its end boundary, the operator triggers window aggregation and emits results, optionally routing late arrivals to a side output.\n\n## Exactly-Once Processing via Chandy-Lamport Snapshots\nApache Flink achieves exactly-once state consistency across failures without expensive synchronous coordination by periodically injecting Checkpoint Barriers into the data stream. Derived from the Chandy-Lamport distributed snapshot algorithm, each operator aligns incoming barriers from upstream partitions and asynchronously snapshots its local RocksDB state to durable object storage (such as S3 or HDFS). Upon recovery, the job rewinds source offsets (e.g., Kafka partition offsets) to the latest completed checkpoint and restores operator state deterministically."
+    },
+    {
+      "doc_id": "doc_api_spec_03",
+      "filename": "Nexus_Gateway_Architecture_Spec.txt",
+      "category": "architecture_spec",
+      "content": "NEXUS GATEWAY ARCHITECTURE SPECIFICATION\nVersion 2.4 | Internal Engineering Document\n\nOVERVIEW\nNexus Gateway is the unified ingress proxy and edge control plane routing external client traffic to internal gRPC microservices.\n\nAUTHENTICATION SERVICE\nEndpoint: POST /v2/auth/token\nIssues short-lived EdDSA (Ed25519) signed JSON Web Tokens with a strict 15-minute Time-To-Live (TTL).\nRefresh tokens are stored hashed with Argon2id in a dedicated PostgreSQL cluster.\nDoes not inspect request payloads or enforce per-tenant bandwidth quotas.\n\nRATE LIMITER GATEWAY\nEngine: Envoy Filter with Redis Lua Token Bucket\nEnforces a default limit of 1,200 requests per minute per API key.\nReturns HTTP 429 Too Many Requests with a Retry-After header when burst capacity is exhausted.\nOperates purely on API key metadata and client IP; it has zero access to Argon2id hashes or billing ledger tables.\n\nBILLING WEBHOOKS\nEndpoint: POST /v2/billing/events\nProcesses asynchronous Stripe invoice events via an Amazon SQS FIFO queue.\nVerifies webhook authenticity using HMAC-SHA256 signatures before crediting tenant usage balances.\n\nOBSERVABILITY AND SLA\nTarget p99 edge routing overhead is under 4.5 milliseconds.\nAll gateway nodes export OpenTelemetry traces via OTLP to Jaeger and expose Prometheus metrics on port 9090."
+    }
+  ],
+  "queries": [
+    {
+      "query_id": "q01",
+      "doc_id": "doc_resume_01",
+      "query": "List all projects mentioned in the profile.",
+      "category": "exhaustive_list",
+      "answerable": true,
+      "expected_sections": ["PROJECTS"],
+      "expected_facts": ["SentinelDB", "PulseMonitor", "FlowCast", "VaultEdge"],
+      "forbidden_distractors": ["Horizon Logistics", "Apex Retail"]
+    },
+    {
+      "query_id": "q02",
+      "doc_id": "doc_resume_01",
+      "query": "Explain Elena Rostova's work at Horizon Logistics.",
+      "category": "entity_isolation",
+      "answerable": true,
+      "expected_sections": ["EXPERIENCE"],
+      "expected_facts": ["Horizon Logistics", "SQLite", "Go", "MQTT", "handheld scanner"],
+      "forbidden_distractors": ["Spring Boot", "Kafka", "Rust", "eBPF", "TPM 2.0"]
+    },
+    {
+      "query_id": "q03",
+      "doc_id": "doc_resume_01",
+      "query": "What technologies and features are part of the SentinelDB project?",
+      "category": "entity_isolation",
+      "answerable": true,
+      "expected_sections": ["PROJECTS"],
+      "expected_facts": ["SentinelDB", "Rust", "log-structured merge-tree", "Gorilla"],
+      "forbidden_distractors": ["eBPF", "Apache Flink", "TPM 2.0", "Spring Boot", "MQTT"]
+    },
+    {
+      "query_id": "q04",
+      "doc_id": "doc_resume_01",
+      "query": "What is Elena Rostova's undergraduate university and graduation GPA?",
+      "category": "negative_refusal",
+      "answerable": false,
+      "expected_sections": [],
+      "expected_facts": [],
+      "forbidden_distractors": ["Stanford", "MIT", "3.9", "4.0"]
+    },
+    {
+      "query_id": "q05",
+      "doc_id": "doc_study_guide_02",
+      "query": "List all the microservices resilience patterns covered in the study guide.",
+      "category": "exhaustive_list",
+      "answerable": true,
+      "expected_sections": ["Microservices Resilience Patterns", "Circuit Breaker Pattern", "Saga Pattern for Distributed Transactions", "Bulkhead and Backpressure"],
+      "expected_facts": ["Circuit Breaker", "Saga", "Bulkhead", "Backpressure"],
+      "forbidden_distractors": ["PBFT", "FlashAttention", "cgroups"]
+    },
+    {
+      "query_id": "q06",
+      "doc_id": "doc_study_guide_02",
+      "query": "Compare how FlashAttention and KV-Cache optimize Transformer inference.",
+      "category": "multi_hop_synthesis",
+      "answerable": true,
+      "expected_sections": ["FlashAttention", "KV-Cache and Rotary Position Embeddings (RoPE)"],
+      "expected_facts": ["SRAM", "HBM", "tiling", "Key", "Value"],
+      "forbidden_distractors": ["Raft", "SSTable", "kube-scheduler"]
+    },
+    {
+      "query_id": "q07",
+      "doc_id": "doc_study_guide_02",
+      "query": "How do LSM-Trees handle writes and optimize reads for non-existent keys?",
+      "category": "entity_isolation",
+      "answerable": true,
+      "expected_sections": ["LSM-Trees (Log-Structured Merge-Trees)"],
+      "expected_facts": ["Write-Ahead Log", "MemTable", "SSTable", "Bloom Filter"],
+      "forbidden_distractors": ["doubly linked list", "AppendEntries", "Circuit Breaker"]
+    },
+    {
+      "query_id": "q08",
+      "doc_id": "doc_study_guide_02",
+      "query": "Summarize the two phases of Kubernetes Pod scheduling.",
+      "category": "summary_intent",
+      "answerable": true,
+      "expected_sections": ["Kubernetes Pod Scheduling"],
+      "expected_facts": ["Filtering", "Scoring", "kube-scheduler", "Taints"],
+      "forbidden_distractors": ["Paxos", "Bloom Filter", "FlashAttention"]
+    },
+    {
+      "query_id": "q09",
+      "doc_id": "doc_study_guide_02",
+      "query": "Generate a practice quiz question with answer about Raft leader election.",
+      "category": "quiz_intent",
+      "answerable": true,
+      "expected_sections": ["Raft Consensus"],
+      "expected_facts": ["Candidate", "RequestVote", "quorum"],
+      "forbidden_distractors": ["PBFT", "B+ Tree", "RoPE"]
+    },
+    {
+      "query_id": "q10",
+      "doc_id": "doc_study_guide_02",
+      "query": "What quantum error correction surface code threshold is discussed in the study guide?",
+      "category": "negative_refusal",
+      "answerable": false,
+      "expected_sections": [],
+      "expected_facts": [],
+      "forbidden_distractors": ["surface code", "qubit", "1%"]
+    },
+    {
+      "query_id": "q11",
+      "doc_id": "doc_api_spec_03",
+      "query": "Explain how the Rate Limiter Gateway works.",
+      "category": "entity_isolation",
+      "answerable": true,
+      "expected_sections": ["RATE LIMITER GATEWAY"],
+      "expected_facts": ["Envoy", "Redis", "1,200", "429"],
+      "forbidden_distractors": ["Ed25519", "PostgreSQL", "HMAC-SHA256", "SQS"]
+    },
+    {
+      "query_id": "q12",
+      "doc_id": "doc_api_spec_03",
+      "query": "How does the Authentication Service sign and store tokens?",
+      "category": "entity_isolation",
+      "answerable": true,
+      "expected_sections": ["AUTHENTICATION SERVICE"],
+      "expected_facts": ["Ed25519", "15-minute", "Argon2id", "PostgreSQL"],
+      "forbidden_distractors": ["Envoy", "Redis", "SQS", "Jaeger"]
+    },
+    {
+      "query_id": "q13",
+      "doc_id": "doc_api_spec_03",
+      "query": "List all endpoints and observability ports specified in the Nexus Gateway spec.",
+      "category": "exhaustive_list",
+      "answerable": true,
+      "expected_sections": ["AUTHENTICATION SERVICE", "BILLING WEBHOOKS", "OBSERVABILITY AND SLA"],
+      "expected_facts": ["/v2/auth/token", "/v2/billing/events", "9090"],
+      "forbidden_distractors": []
+    },
+    {
+      "query_id": "q14",
+      "doc_id": "doc_api_spec_03",
+      "query": "What GraphQL federation schema directives does Nexus Gateway support?",
+      "category": "negative_refusal",
+      "answerable": false,
+      "expected_sections": [],
+      "expected_facts": [],
+      "forbidden_distractors": ["@key", "@external", "Apollo"]
+    }
+  ]
+}
