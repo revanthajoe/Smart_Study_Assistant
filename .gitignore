@@ -119,6 +119,8 @@ models/
 # ===========================
 # Project Specific
 # ===========================
-Frontend/.git.backup/
+frontend/.git.backup/
+backend/data/
+backend/eval/eval_report.json
 Test_Files/
 rasa_env/

@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend Retrieval & Structure Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+
+      - name: Install CPU PyTorch and lightweight test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install fastapi==0.115.0 pydantic==2.9.2 pydantic-settings==2.5.2 python-dotenv==1.0.1 \
+            langchain==0.3.3 langchain-community==0.3.2 langchain-huggingface \
+            sentence-transformers==3.1.1 faiss-cpu==1.8.0.post1 rank-bm25>=0.2.2 \
+            transformers==4.45.2 huggingface_hub==0.25.2 numpy==1.26.4 pypdf==5.0.1
+
+      - name: Run structure-aware chunking, hybrid retrieval & deletion unit tests
+        run: |
+          python - <<'EOF'
+          import sys, os, uuid
+          sys.path.insert(0, os.path.abspath("backend"))
+          from langchain_huggingface import HuggingFaceEmbeddings
+          from app.services.rag_engine import RAGEngine
+
+          engine = RAGEngine()
+          engine.embedding_model = HuggingFaceEmbeddings(
+              model_name="sentence-transformers/all-MiniLM-L6-v2",
+              model_kwargs={"device": "cpu"},
+          )
+          engine.embedding_dimension = len(engine.embedding_model.embed_query("test"))
+          engine._reset_empty_index()
+
+          # 1. Section isolation test
+          fixture = (
+              "EXPERIENCE\nAcme Corp - Software Engineer\nBuilt Python microservices.\n\n"
+              "PROJECTS\nProject Alpha: Built with Rust.\nProject Beta: Built with Go.\n\n"
+              "CERTIFICATIONS\nAWS Solutions Architect\n"
+          )
+          fid = str(uuid.uuid4())
+          count = engine.add_document(fixture, fid, "resume.txt")
+          assert count >= 3
+          chunks = [c for c in engine.chunks_metadata if c["file_id"] == fid]
+          for c in chunks:
+              assert not ("Acme Corp" in c["raw_content"] and "Project Alpha" in c["raw_content"])
+              assert not ("Project Alpha" in c["raw_content"] and "AWS Solutions Architect" in c["raw_content"])
+
+          # 2. Short-document full-context bypass test
+          ctx, srcs, intent = engine._retrieve_context("List all projects", file_ids=[fid])
+          assert intent == "request_exhaustive"
+          assert "Project Alpha" in "\n".join(ctx) and "Project Beta" in "\n".join(ctx)
+
+          # 3. Clean deletion test
+          assert engine.delete_document(fid) is True
+          assert engine.total_chunks == 0
+          assert engine.total_documents == 0
+          print("Backend CI retrieval & chunking checks passed!")
+          EOF
+
+  frontend:
+    name: Frontend Typecheck & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Build production bundle
+        run: npm run build
