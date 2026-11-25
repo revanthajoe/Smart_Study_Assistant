@@ -12,17 +12,22 @@ class Settings(BaseSettings):
     """Application settings with environment variable support."""
 
     # Security
-    JWT_SECRET: str = os.getenv("JWT_SECRET", "your-secret-key-change-in-production")
+    JWT_SECRET: str = os.getenv("JWT_SECRET", "")
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRATION_HOURS: int = 24
     API_KEYS: List[str] = []  # Optional API keys for auth fallback
 
     # Model Configuration
+    HF_TOKEN: str = os.getenv("HF_TOKEN", "")
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
-    LLM_MODEL: str = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
-    FALLBACK_LLM_MODEL: str = "TinyLlama/TinyLlama-1.1B-Chat-v1.0"
-    DEVICE: str = "cpu"
-    LOAD_IN_4BIT: bool = False
+    LLM_MODEL: str = "Qwen/Qwen2.5-7B-Instruct"
+    FALLBACK_LLM_MODEL: str = "Qwen/Qwen2.5-3B-Instruct"
+    DEVICE: str = os.getenv("DEVICE", "cuda")
+    LOAD_IN_4BIT: bool = True
+
+    # Generation Parameters
+    TEMPERATURE: float = 0.1
+    REPETITION_PENALTY: float = 1.05
 
     # Server Configuration
     CORS_ORIGINS: List[str] = [

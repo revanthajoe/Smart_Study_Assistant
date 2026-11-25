@@ -4,6 +4,7 @@ Sets up the app with lifespan, middleware, and routers.
 """
 
 import logging
+import os
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -34,9 +35,10 @@ async def lifespan(app: FastAPI):
     """Initialize services on startup, clean up on shutdown."""
     logger.info("Starting IntelliLearn backend...")
 
+    import asyncio as _asyncio
     # Initialize services
     rag_engine = RAGEngine()
-    rag_engine.initialize()
+    await _asyncio.to_thread(rag_engine.initialize)
 
     chat_manager = ChatHistoryManager()
     doc_processor = DocumentProcessor()
@@ -55,14 +57,24 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
+    _debug = os.getenv("DEBUG", "true").lower() in ("1", "true", "yes")
     app = FastAPI(
         title="IntelliLearn - Smart Study Assistant API",
         description="AI-powered study companion using RAG for intelligent document Q&A.",
         version="2.0.0",
         lifespan=lifespan,
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url="/docs" if _debug else None,
+        redoc_url="/redoc" if _debug else None,
+        openapi_url="/openapi.json" if _debug else None,
+    )
+
+    # CORS middleware — must be added BEFORE custom middlewares
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=settings.CORS_METHODS,
+        allow_headers=settings.CORS_HEADERS + ["X-Request-ID"],
     )
 
     # Add rate limiter
@@ -77,17 +89,6 @@ def create_app() -> FastAPI:
         request.state.request_id = request_id
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
-        return response
-
-    # CORS response headers middleware - add CORS headers to all responses
-    @app.middleware("http")
-    async def add_cors_headers(request: Request, call_next):
-        """Add CORS headers to all responses."""
-        response = await call_next(request)
-        response.headers["Access-Control-Allow-Origin"] = "*"
-        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Request-ID"
-        response.headers["Access-Control-Max-Age"] = "3600"
         return response
 
     # Include routers

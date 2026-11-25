@@ -111,11 +111,21 @@ async def query_notes(request: Request, body: QueryRequest = Body(...)):
     sources = []
     try:
         for src in result.get("sources", []):
+            fn = src.get("filename") or src.get("file_name", "Unknown")
+            pg = src.get("page_number") or src.get("page", 1)
+            sec = src.get("section", "General")
+            snip = src.get("content_snippet") or src.get("snippet", "")
+            score = float(src.get("relevance_score", 0.0))
             sources.append({
                 "file_id": src["file_id"],
-                "page_number": src.get("page_number"),
-                "content_snippet": src["content_snippet"],
-                "relevance_score": float(src.get("relevance_score", 0.0)),
+                "filename": fn,
+                "file_name": fn,
+                "page_number": pg,
+                "page": pg,
+                "section": sec,
+                "content_snippet": snip,
+                "snippet": snip,
+                "relevance_score": min(1.0, max(0.0, score)),
             })
     except Exception as e:
         logger.error(f"[{request_id}] Error processing sources: {e}")
@@ -161,9 +171,37 @@ async def query_notes_stream(request: Request, body: QueryRequest = Body(...)):
         logger.error(f"[{request_id}] Failed to save user message: {e}")
 
     async def event_generator():
-        """Generate SSE events with proper error handling."""
+        """Generate SSE events with proper error handling and structured citations."""
         full_response = ""
         try:
+            # Pre-fetch context and sources once so retrieval isn't duplicated
+            sources = []
+            pre_retrieved = None
+            try:
+                ctx_chunks, retrieved_sources, intent = await asyncio.to_thread(
+                    rag_engine._retrieve_context, body.question, body.file_ids
+                )
+                pre_retrieved = (ctx_chunks, retrieved_sources, intent)
+                for src in retrieved_sources:
+                    fn = src.get("filename") or src.get("file_name", "Unknown")
+                    pg = src.get("page_number") or src.get("page", 1)
+                    sec = src.get("section", "General")
+                    snip = src.get("content_snippet") or src.get("snippet", "")
+                    score = float(src.get("relevance_score", 0.0))
+                    sources.append({
+                        "file_id": src["file_id"],
+                        "filename": fn,
+                        "file_name": fn,
+                        "page_number": pg,
+                        "page": pg,
+                        "section": sec,
+                        "content_snippet": snip,
+                        "snippet": snip,
+                        "relevance_score": min(1.0, max(0.0, score)),
+                    })
+            except Exception as e:
+                logger.warning(f"[{request_id}] Could not pre-fetch streaming sources: {e}")
+
             # Check if streaming is available
             if not hasattr(rag_engine, 'query_stream'):
                 logger.warning(f"[{request_id}] Streaming not available, falling back to regular query")
@@ -171,9 +209,11 @@ async def query_notes_stream(request: Request, body: QueryRequest = Body(...)):
                     rag_engine.query, body.question, body.file_ids
                 )
                 full_response = result.get("answer", "")
-                yield f"data: {json.dumps({'token': full_response, 'done': True, 'session_id': session_id})}\n\n"
+                yield f"data: {json.dumps({'token': full_response, 'done': True, 'session_id': session_id, 'sources': sources})}\n\n"
             else:
-                async for token in rag_engine.query_stream(body.question, body.file_ids):
+                async for token in rag_engine.query_stream(
+                    body.question, body.file_ids, pre_retrieved=pre_retrieved
+                ):
                     full_response += token
                     data = json.dumps({"token": token, "done": False})
                     yield f"data: {data}\n\n"
@@ -184,11 +224,12 @@ async def query_notes_stream(request: Request, body: QueryRequest = Body(...)):
                 except Exception as e:
                     logger.error(f"[{request_id}] Failed to save streamed response: {e}")
 
-                # Send completion event
+                # Send completion event with structured citations
                 done_data = json.dumps({
                     "token": "",
                     "done": True,
                     "session_id": session_id,
+                    "sources": sources,
                 })
                 yield f"data: {done_data}\n\n"
 

@@ -1,9 +1,0 @@
-
-    Machine Learning Basics:
-    Supervised Learning: This is a type of machine learning where the model learns from labeled data. The data consists of input features and corresponding output labels. The goal is for the model to learn a mapping function that can predict the output label for new, unseen input data. Common supervised learning algorithms include Linear Regression for regression tasks and Support Vector Machines (SVM) for classification tasks. The performance of the model is evaluated using a hold-out validation set.
-    
-
-
-
-
-    cd "/Users/ram/VS CODE/RAG_Project" && uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload

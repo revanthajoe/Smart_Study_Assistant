@@ -118,6 +118,14 @@ async def upload_file(request: Request, file: UploadFile = File(...)):
             logger.warning(f"[{request_id}] Invalid filename: {str(e)}")
             raise HTTPException(status_code=400, detail=str(e))
 
+        # Enforce file extension allowlist
+        _, ext = os.path.splitext(validated_filename.lower())
+        if ext not in ALLOWED_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"File type '{ext}' is not allowed. Allowed types: {', '.join(sorted(ALLOWED_EXTENSIONS))}",
+            )
+
         # Check file size
         if file.size and file.size > settings.UPLOAD_MAX_SIZE_MB * 1024 * 1024:
             raise HTTPException(
@@ -127,7 +135,14 @@ async def upload_file(request: Request, file: UploadFile = File(...)):
 
         # Read file content
         content = await file.read()
-        
+
+        # Enforce size limit after reading (Content-Length may be absent)
+        if len(content) > settings.UPLOAD_MAX_SIZE_MB * 1024 * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File exceeds maximum allowed size of {settings.UPLOAD_MAX_SIZE_MB}MB",
+            )
+
         # Validate magic bytes
         try:
             validate_file_magic_bytes(content, validated_filename)
@@ -161,16 +176,23 @@ async def upload_file(request: Request, file: UploadFile = File(...)):
                 detail=f"Failed to extract text from file: {str(e)}",
             )
 
-        if not document_text.strip():
+        if len(document_text.strip()) < 20:
+            rag_engine.file_status[file_id] = "failed"
             raise HTTPException(
                 status_code=400,
-                detail="No text could be extracted from the file.",
+                detail="Insufficient text could be extracted from the file (minimum 20 characters required).",
             )
 
         # Chunk and embed (CPU-bound, run in thread)
         chunk_count = await asyncio.to_thread(
             rag_engine.add_document, document_text, file_id, validated_filename
         )
+        if chunk_count == 0:
+            rag_engine.file_status[file_id] = "failed"
+            raise HTTPException(
+                status_code=400,
+                detail="Document produced 0 searchable chunks.",
+            )
         logger.info(
             f"[{request_id}] Added {chunk_count} chunks for {validated_filename}"
         )
@@ -276,7 +298,7 @@ async def delete_file(request: Request, file_id: str):
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid file ID format")
 
-    if file_id not in rag_engine.file_status:
+    if file_id not in rag_engine.file_status and file_id not in rag_engine.file_info:
         logger.warning(f"[{request_id}] Attempted delete of non-existent file: {file_id}")
         raise HTTPException(status_code=404, detail="File not found.")
 

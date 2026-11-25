@@ -4,6 +4,7 @@ Handles text extraction from various file formats including OCR for scanned docu
 """
 
 import os
+import re
 import logging
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
@@ -95,21 +96,96 @@ class DocumentProcessor:
             logger.error(f"Error loading document {file_path}: {e}", exc_info=True)
             raise ValueError(f"Error loading document: {str(e)}")
 
+    @staticmethod
+    def _normalize_pdf_text(text: str) -> str:
+        """
+        Normalize extracted PDF text so CID bullet artifacts are cleaned and
+        inline or mangled section headers (all-caps or Title Case) appear on
+        standalone lines before structure-aware chunking.
+        """
+        if not text:
+            return ""
+
+        # Replace common PDF CID bullet artifacts (e.g. (cid:127)) with standard bullet
+        text = re.sub(r"\(cid:\d+\)", "•", text)
+
+        section_keywords = (
+            "WORK EXPERIENCE",
+            "TECHNICAL SKILLS",
+            "COMPETITIVE PROGRAMMING",
+            "EDUCATION",
+            "EXPERIENCE",
+            "PROJECTS",
+            "SKILLS",
+            "ACHIEVEMENTS",
+            "CERTIFICATIONS",
+            "INTERNSHIPS",
+            "PUBLICATIONS",
+            "AWARDS",
+            "SUMMARY",
+            "OBJECTIVE",
+        )
+        # Sort longest first so multi-word headers match before single-word suffixes
+        pattern_str = "|".join(re.escape(k) for k in section_keywords)
+
+        # If a major all-caps header appears mid-line after non-whitespace text, insert a newline before it
+        text = re.sub(
+            rf"(?<=\S)[ \t]+({pattern_str})(?=\s|$|:)",
+            r"\n\1",
+            text,
+        )
+        # If a major all-caps header is followed by inline item text on the same line (not a date/location),
+        # split inline body text onto the next line
+        text = re.sub(
+            rf"(?m)^[ \t]*({pattern_str})[ \t]*:?[ \t]+(?=[A-Z][a-z]|[•\-\*])",
+            r"\1\n",
+            text,
+        )
+        # Collapse runs of 3+ spaces (artifacts of layout=True column spacing) into a double space
+        text = re.sub(r"[ \t]{3,}", "  ", text)
+        return text.strip()
+
     def _load_pdf(self, file_path: str) -> str:
-        """Extract text from PDF, falling back to OCR for scanned documents."""
+        """Extract text from PDF using pdfplumber (layout-preserving) -> pypdf -> OCR."""
         text = ""
 
-        # Try direct text extraction first
+        # 1. Prefer pdfplumber for accurate line breaks & column ordering
         try:
-            reader = PdfReader(file_path)
-            for page in reader.pages:
-                extracted = page.extract_text()
-                if extracted:
-                    text += extracted + "\n"
-        except Exception as e:
-            logger.warning(f"Direct PDF text extraction failed: {e}")
+            import pdfplumber
 
-        # Fall back to OCR if insufficient text was extracted
+            with pdfplumber.open(file_path) as pdf:
+                pages_text = []
+                for page_idx, page in enumerate(pdf.pages, 1):
+                    extracted = page.extract_text(layout=False) or ""
+                    if not extracted.strip():
+                        extracted = page.extract_text(layout=True) or ""
+                    if extracted and extracted.strip():
+                        pages_text.append(
+                            f"\n--- Page {page_idx} ---\n" + self._normalize_pdf_text(extracted) + "\n"
+                        )
+                text = "".join(pages_text)
+        except Exception as e:
+            logger.warning(f"pdfplumber extraction failed, falling back to pypdf: {e}")
+
+        # 2. Fallback to pypdf if pdfplumber failed or returned insufficient text
+        if len(text.strip()) < 100:
+            try:
+                pypdf_text = ""
+                reader = PdfReader(file_path)
+                for page_idx, page in enumerate(reader.pages, 1):
+                    extracted = page.extract_text()
+                    if extracted and extracted.strip():
+                        pypdf_text += (
+                            f"\n--- Page {page_idx} ---\n"
+                            + self._normalize_pdf_text(extracted)
+                            + "\n"
+                        )
+                if len(pypdf_text.strip()) > len(text.strip()):
+                    text = pypdf_text
+            except Exception as e:
+                logger.warning(f"Direct PDF text extraction (pypdf) failed: {e}")
+
+        # 3. Fall back to OCR if insufficient text was extracted
         if len(text.strip()) < 100:
             logger.info("Insufficient text from PDF, falling back to OCR")
             try:
@@ -118,19 +194,25 @@ class DocumentProcessor:
 
                 images = convert_from_path(file_path, dpi=300)
                 ocr_text = ""
-                for img in images:
+                for page_idx, img in enumerate(images, 1):
                     preprocessed_img = self.advanced_preprocess_for_ocr(img)
                     custom_config = r"--oem 3 --psm 11"
-                    ocr_text += pytesseract.image_to_string(
+                    extracted_ocr = pytesseract.image_to_string(
                         preprocessed_img, config=custom_config
-                    ) + "\n"
+                    )
+                    if extracted_ocr and extracted_ocr.strip():
+                        ocr_text += (
+                            f"\n--- Page {page_idx} ---\n"
+                            + self._normalize_pdf_text(extracted_ocr)
+                            + "\n"
+                        )
                 text = ocr_text
             except Exception as e:
                 logger.error(f"OCR fallback failed: {e}")
                 if not text.strip():
                     raise ValueError(f"Could not extract text from PDF: {str(e)}")
 
-        return text
+        return text.strip()
 
     def _load_text(self, file_path: str) -> str:
         """Load plain text or markdown files."""
@@ -147,21 +229,31 @@ class DocumentProcessor:
         return pytesseract.image_to_string(preprocessed_img, config=custom_config)
 
     def _load_docx(self, file_path: str) -> str:
-        """Extract text from DOCX files."""
+        """Extract text from DOCX files, preserving paragraph structure."""
         from docx import Document
 
         doc = Document(file_path)
-        paragraphs = [para.text for para in doc.paragraphs if para.text.strip()]
+        paragraphs = []
+        for para in doc.paragraphs:
+            text = para.text.strip()
+            if text:
+                if para.style and para.style.name and para.style.name.startswith("Heading"):
+                    paragraphs.append(f"\n## {text}\n")
+                else:
+                    paragraphs.append(text)
         return "\n".join(paragraphs)
 
     def _load_pptx(self, file_path: str) -> str:
-        """Extract text from PPTX files."""
+        """Extract text from PPTX files with slide markers."""
         from pptx import Presentation
 
         prs = Presentation(file_path)
-        text_parts = []
-        for slide in prs.slides:
+        slides_text = []
+        for slide_idx, slide in enumerate(prs.slides, 1):
+            slide_parts = []
             for shape in slide.shapes:
                 if hasattr(shape, "text") and shape.text.strip():
-                    text_parts.append(shape.text)
-        return "\n".join(text_parts)
+                    slide_parts.append(shape.text.strip())
+            if slide_parts:
+                slides_text.append(f"\n--- Slide {slide_idx} ---\n" + "\n".join(slide_parts))
+        return "\n\n".join(slides_text).strip()

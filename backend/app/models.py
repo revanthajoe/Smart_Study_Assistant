@@ -74,8 +74,13 @@ class QueryRequest(BaseModel):
 
 class SourceInfo(BaseModel):
     file_id: str
+    filename: Optional[str] = None
+    file_name: Optional[str] = None
     page_number: Optional[int] = None
+    page: Optional[int] = None
+    section: Optional[str] = None
     content_snippet: str = Field(..., min_length=1)
+    snippet: Optional[str] = None
     relevance_score: float = Field(..., ge=0.0, le=1.0)
 
 
@@ -84,26 +89,6 @@ class QueryResponse(BaseModel):
     sources: List[SourceInfo]
     metadata: Optional[Dict[str, Any]] = None
     session_id: Optional[str] = None
-
-
-# ============================================================
-# Chat Models
-# ============================================================
-
-class ChatHistoryResponse(BaseModel):
-    session_id: str
-    messages: List[Dict[str, Any]]
-    created_at: Optional[str] = None
-    updated_at: Optional[str] = None
-
-
-class ChatSession(BaseModel):
-    session_id: str
-    created_at: Optional[str] = None
-
-
-class CreateSessionResponse(BaseModel):
-    session_id: str
 
 
 # ============================================================
